@@ -28,7 +28,7 @@ ESSS0122
 
 1. Clone the repository:
 ```bash
-git clone [https://github.com/esslm/Tekhyat.git](https://github.com/esslm/Tekhyat.git)
+git clone https://github.com/esslm/Tekhyat.git
 cd Tekhyat
 
 ```
