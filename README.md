@@ -2,6 +2,7 @@
 [![GitHub Stars](https://img.shields.io/github/stars/esslm/Tekhyat?style=for-the-badge)](https://github.com/esslm/Tekhyat/stargazers)
 [![GitHub Release](https://img.shields.io/github/v/release/esslm/Tekhyat?style=for-the-badge)](https://github.com/esslm/Tekhyat/releases/tag/ESSO)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
+---
 Play and explore the **Tekhyat** game source code — playable directly in your browser on **PC or mobile**, or downloadable as a **PC release**.
 
 > ⭐ **Enjoying this repo?** If you find this project useful or fun to explore, please give it a **Star** at the top of the page to support future updates!
