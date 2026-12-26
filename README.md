@@ -11,7 +11,7 @@ Play and explore the **Tekhyat** game source code — playable directly in your 
 
 ## Play & Download
 
-* **Play on Web (PC & Mobile):** [Play Now!](https://tekhyat.netlify.app/)
+* **Play on Web (PC & Mobile):** [Play Now!](https://takhyat.pages.dev/)
 * **Download for PC (Releases):** [Tekhyat Release `v2`](https://github.com/esslm/Tekhyat/releases/tag/v2)
 
 ### Activation Code
