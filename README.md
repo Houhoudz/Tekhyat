@@ -11,7 +11,7 @@ Play and explore the **Tekhyat** game source code — playable directly in your 
 
 ## Play & Download
 
-* **Play on Web (PC & Mobile):** [https://tekhyat.pages.dev/](https://tekhyat.pages.dev/)
+* **Play on Web (PC & Mobile):** Comming Soon
 * **Download for PC (Releases):** [Tekhyat Release `ESSO`](https://github.com/esslm/Tekhyat/releases/tag/ESSO)
 
 ### Activation Code
