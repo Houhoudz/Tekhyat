@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -37,13 +40,31 @@ jobs:
         run: |
           sed -i 's|android:name=".MainActivity"|android:name=".MainActivity"\n            android:screenOrientation="sensorLandscape"|' android/app/src/main/AndroidManifest.xml
 
-      - name: Build APK
+      - name: Build APKs
         working-directory: android
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug assembleRelease
 
-      - uses: actions/upload-artifact@v4
+      - name: Prepare APK files
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/Tekhyat-debug.apk
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -n 1)
+          cp "$APK" dist/Tekhyat-release.apk
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
         with:
-          name: Tekhyat-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Tekhyat-APK
+          path: dist/*.apk
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-${{ github.run_number }}
+          name: Tekhyat Android Build #${{ github.run_number }}
+          body: "APK مبني أوتوماتيكياً من الكود المصدري (يعمل Offline)."
+          files: dist/*.apk
+          draft: false
+          prerelease: false
