@@ -60,3 +60,11 @@
 #ui.phone.tk-arrows #touch .lgt { right: var(--tk-r) !important; bottom: 76px !important; }
 #ui.phone.tk-arrows #touch .tun { right: calc(var(--tk-r) + 60px) !important; bottom: 76px !important; }
 #ui.phone.tk-mirror-on .cousin { translate: 0 calc(var(--tk-below) + 36px); }
+
+/* Four maps in the garage list (Sétif added): keep it clear of the buttons below. */
+@media (min-height: 521px) and (max-height: 900px) {
+  .maps { gap: 6px; }
+  .maps button { padding: 5px 13px 6px; }
+  .maps svg { height: 24px; }
+  .maps button:not(.on) svg { display: none; }
+}
