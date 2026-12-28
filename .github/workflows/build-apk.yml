@@ -40,6 +40,37 @@ jobs:
         run: |
           sed -i 's|android:name=".MainActivity"|android:name=".MainActivity"\n            android:screenOrientation="sensorLandscape"|' android/app/src/main/AndroidManifest.xml
 
+      - name: Full screen activity
+        run: cp android-app/MainActivity.java android/app/src/main/java/com/houhoudz/tekhyat/MainActivity.java
+
+      # Same signing key on every build, so a new APK installs over the old one and the save is kept.
+      - name: Restore signing key
+        uses: actions/cache@v4
+        with:
+          path: keys/debug.keystore
+          key: tekhyat-signing-key-v1
+
+      - name: Sign both APKs with that key
+        run: |
+          if [ ! -f keys/debug.keystore ]; then
+            mkdir -p keys
+            keytool -genkeypair -keystore keys/debug.keystore -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Tekhyat"
+          fi
+          cat >> android/app/build.gradle <<'GRADLE'
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile file("${rootDir}/../keys/debug.keystore")
+                      storePassword 'android'
+                      keyAlias 'androiddebugkey'
+                      keyPassword 'android'
+                  }
+              }
+              buildTypes { release { signingConfig signingConfigs.debug } }
+          }
+          GRADLE
+
       - name: Build APKs
         working-directory: android
         run: |
