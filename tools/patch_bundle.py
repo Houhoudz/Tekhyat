@@ -20,6 +20,8 @@ PATCHES = [
     ('xI={n11:`16`,vallon:`16`,oran:`31`},SI={oran:{ar:`الباهية`,fr:`Oran, El Bahia`}}',
      'xI={n11:`16`,vallon:`16`,oran:`31`,setif:`19`},SI={oran:{ar:`الباهية`,fr:`Oran, El Bahia`},setif:{ar:`عين الفوارة`,fr:`Sétif, Aïn El Fouara`}}'),
     ('n===`oran`?`وهران`:`الجزائر العاصمة`', 'n===`oran`?`وهران`:n===`setif`?`سطيف`:`الجزائر العاصمة`'),
+    ('this.terrain(c),this.sea(c),', 'this.terrain(c),Object.assign(this.sea(c),{visible:this.city!==`setif`}),'),  # no coast at Setif
+    ('· SRTM</div>', '${n===`setif`?``:`· SRTM`}</div>'),
 ]
 for old, new in PATCHES:
     if s.count(old) != 1:
