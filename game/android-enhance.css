@@ -86,3 +86,8 @@
   .maps button { padding-top: 3px; padding-bottom: 4px; }
   .maps button:not(.on) span { display: none; }
 }
+
+/* Cinema look: light grade and vignette over the 3D view (under the HUD). */
+.tk-look { position: fixed; inset: 0; pointer-events: none; display: none;
+  background: radial-gradient(ellipse 120% 100% at 50% 45%, transparent 55%, rgba(8, 10, 16, 0.42) 100%); }
+.tk-look.on { display: block; }
