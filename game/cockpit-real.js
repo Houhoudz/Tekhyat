@@ -15,22 +15,26 @@
                  mix(mix(tkH(i + vec3(0,0,1)), tkH(i + vec3(1,0,1)), f.x), mix(tkH(i + vec3(0,1,1)), tkH(i + vec3(1,1,1)), f.x), f.y), f.z); }
     float tkIs(vec3 c, vec3 ref){ return 1.0 - step(0.004, distance(c, ref)); }
     uniform float tkHands;
+    uniform float tkStock;
   `;
   // sRGB hex of the game's cabin colours, converted to the linear space the shader sees
   const lin = (hex) => `vec3(${[16, 8, 0].map((b) => ((hex >> b) & 255) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).toFixed(5)).join(',')})`;
   const hands = { value: 0 };
+  // set to 1 by interiors.js once a car's own wheel replaces the built-in rim
+  const stockWheel = window.tkStockWheel = { value: 0 };
 
   function upgrade(material, wheel) {
     const base = material.onBeforeCompile, key = material.customProgramCacheKey?.bind(material);
     material.onBeforeCompile = function (shader, renderer) {
       base?.call(this, shader, renderer);
       shader.uniforms.tkHands = hands;
+      shader.uniforms.tkStock = stockWheel;
       shader.vertexShader = `varying vec3 vTkP;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTkP = position;');
       shader.fragmentShader = NOISE + shader.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 tkC = vColor.rgb;
           float tkSkin = max(tkIs(tkC, ${lin(0xa9785a)}), tkIs(tkC, ${lin(2568252)}));
-          ${wheel ? 'if (tkHands < 0.5 && tkSkin > 0.5) discard;' : ''}
+          ${wheel ? 'if ((tkHands < 0.5 && tkSkin > 0.5) || (tkStock > 0.5 && tkSkin < 0.5)) discard;' : ''}
           float tkMetal = tkIs(tkC, ${lin(7172726)});
           float tkCloth = tkIs(tkC, ${lin(9407880)});
           // fine grain in the colour, and darker low down where light does not reach
@@ -72,27 +76,39 @@
     const PI = Math.PI, angle = (v) => PI * (0.75 + 1.5 * Math.min(1, Math.max(0, v)));
     const at = (cx, a, r) => [cx + Math.cos(a) * r, 250 + Math.sin(a) * r];
 
+    // colours and layout come from the car's trim (interiors.js)
+    let trim = {};
+    const color = (key, fallback) => trim[key] ?? fallback;
     function dial(g, cx, max, step, label, red) {
       const bezel = g.createLinearGradient(cx - 200, 50, cx + 200, 450);
       bezel.addColorStop(0, '#dfe4e8'); bezel.addColorStop(0.5, '#4a5056'); bezel.addColorStop(1, '#b9bfc4');
       g.beginPath(); g.arc(cx, 250, 205, 0, 2 * PI); g.fillStyle = bezel; g.fill();
       const well = g.createRadialGradient(cx, 215, 30, cx, 250, 196);
-      well.addColorStop(0, '#1b2026'); well.addColorStop(1, '#030405');
+      well.addColorStop(0, color('cluster', '') === 'classic' ? '#f4ecd6' : '#1b2026'); well.addColorStop(1, color('face', '#030405'));
       g.beginPath(); g.arc(cx, 250, 194, 0, 2 * PI); g.fillStyle = well; g.fill();
       if (red) { g.beginPath(); g.arc(cx, 250, 180, angle(red), angle(1)); g.strokeStyle = '#d8392f'; g.lineWidth = 12; g.stroke(); }
       g.textAlign = 'center'; g.textBaseline = 'middle';
       for (let i = 0; i <= (max / step) * 2; i++) {
         const v = (i * step) / 2, a = angle(v / max), major = i % 2 === 0;
         g.beginPath(); g.moveTo(...at(cx, a, 186)); g.lineTo(...at(cx, a, major ? 160 : 172));
-        g.strokeStyle = '#e9eef2'; g.lineWidth = major ? 5 : 2; g.stroke();
-        if (major) { g.fillStyle = '#e9eef2'; g.font = '700 28px Cairo'; g.fillText(String(v), ...at(cx, a, 132)); }
+        g.strokeStyle = color('tick', '#e9eef2'); g.lineWidth = major ? 5 : 2; g.stroke();
+        if (major) { g.fillStyle = color('tick', '#e9eef2'); g.font = '700 28px Cairo'; g.fillText(String(v), ...at(cx, a, 132)); }
       }
-      g.fillStyle = '#7f8a93'; g.font = '700 22px Cairo'; g.fillText(label, cx, 180);
+      g.fillStyle = color('label', '#7f8a93'); g.font = '700 22px Cairo'; g.fillText(label, cx, 180);
     }
     const g = face.getContext('2d');
     let spec = null;
+    const digital = () => trim.cluster === 'digital';
     const paint = (redline) => {
-      g.fillStyle = '#05070a'; g.fillRect(0, 0, 1024, 470);
+      g.fillStyle = digital() ? trim.face : '#05070a'; g.fillRect(0, 0, 1024, 470);
+      if (digital()) {
+        // flat screen: a rev bar across the top and two side panels
+        g.strokeStyle = trim.needle; g.lineWidth = 4;
+        for (const x of [40, 694]) g.strokeRect(x, 150, 290, 250);
+        g.fillStyle = trim.label; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 30px Cairo';
+        g.fillText('×1000 tr/min', 185, 190); g.fillText('km/h', 839, 190);
+        return;
+      }
       dial(g, 222, 8, 1, '×1000 tr/min', redline / 8000);
       dial(g, 802, 260, 20 * 2, 'km/h');
     };
@@ -100,21 +116,35 @@
     function needle(cx, value) {
       const a = angle(value);
       ctx.save();
-      ctx.shadowColor = '#ff4a30'; ctx.shadowBlur = 18;
-      ctx.strokeStyle = '#ff5a40'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+      ctx.shadowColor = color('needle', '#ff4a30'); ctx.shadowBlur = 18;
+      ctx.strokeStyle = color('needle', '#ff5a40'); ctx.lineWidth = 9; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(...at(cx, a + PI, 26)); ctx.lineTo(...at(cx, a, 170)); ctx.stroke();
       ctx.restore();
       ctx.beginPath(); ctx.arc(cx, 250, 24, 0, 2 * PI); ctx.fillStyle = '#23282e'; ctx.fill();
     }
 
     cabin.drawDials = (state, car) => {
-      if (spec !== car.redline) { spec = car.redline; paint(car.redline); }
+      trim = window.tkTrim ?? {};
+      const key = `${trim.id} ${car.redline}`;
+      if (spec !== key) { spec = key; paint(car.redline); }
       ctx.drawImage(face, 0, 0);
-      needle(222, state.rpm / 8000);
-      needle(802, state.kmh / 260);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#eaf2ff'; ctx.font = '800 62px Cairo';
-      ctx.fillText(String(Math.round(state.kmh)), 802, 372);
+      if (digital()) {
+        for (let k = 0; k < 40; k++) {
+          const on = k / 40 < state.rpm / 8000, red = (k / 40) * 8000 > car.redline;
+          ctx.fillStyle = on ? (red ? '#ff453a' : trim.needle) : '#1a222c';
+          ctx.fillRect(40 + k * 23.7, 90 - k * 1.2, 18, 30 + k * 1.2);
+        }
+        ctx.fillStyle = '#f2f7ff'; ctx.font = '900 96px Cairo';
+        ctx.fillText((state.rpm / 1000).toFixed(1), 185, 300);
+        ctx.fillText(String(Math.round(state.kmh)), 839, 300);
+      } else {
+        needle(222, state.rpm / 8000);
+        needle(802, state.kmh / 260);
+        ctx.fillStyle = trim.cluster === 'classic' ? trim.tick : '#eaf2ff'; ctx.font = '800 62px Cairo';
+        ctx.fillText(String(Math.round(state.kmh)), 802, 372);
+      }
+      ctx.fillStyle = '#eaf2ff';
       ctx.fillText(String(state.gear), 512, 180);
       const fuel = Math.min(1, Math.max(0, game.phys?.fuel ?? 1));
       ctx.fillStyle = '#1c2228'; ctx.fillRect(452, 262, 120, 16);
