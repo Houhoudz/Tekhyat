@@ -106,6 +106,7 @@
   SETTINGS.push({ id: 'camdist', ar: 'قرب الكاميرا', fr: 'Zoom caméra', def: '1', options: [
     ['1', 'بعيدة', 'Loin'], ['0.85', 'متوسطة', 'Moyenne'], ['0.72', 'قريبة', 'Proche'], ['0.6', 'قريبة بزاف', 'Très proche'],
   ].map(([id, ar, fr]) => ({ id, ar, fr, tip: `${ar} · ${fr}` })) });
+  SETTINGS.push({ id: 'goon', ar: 'كمّل بعد الخبطة', fr: 'Continuer après un choc', def: 'off', options: onOff('تخبط وتكمّل طريقك · On continue après un choc', 'الخبطة توقف اللعبة · Le choc arrête la partie') });
   const settings = game.hud.settings;
   for (const def of SETTINGS) {
     let saved = null;
@@ -171,6 +172,7 @@
   const release = input.releaseTouch.bind(input);
   input.releaseTouch = () => { fingers.clear(); apply(); release(); };
 
+  settings.watch('goon', (v) => { window.tkGoOn = v === 'on'; });
   settings.watch('camdist', (v) => { window.tkCamK = Number(v) || 1; });
   settings.watch('controls', (mode) => {
     input.releaseTouch();
