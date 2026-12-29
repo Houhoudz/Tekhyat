@@ -42,7 +42,7 @@
 /* ---- arrow / D-Pad mode ---- */
 #ui .tk-pad { display: none; position: absolute; inset: 0; pointer-events: none; }
 #ui.tk-arrows .tk-pad { display: block; }
-#ui.tk-arrows #touch :is(.steer, .gas, .brk) { display: none !important; }
+#ui.tk-arrows #touch .steer { display: none !important; }
 .tk-pad > div { position: absolute; display: flex; gap: 10px; pointer-events: auto; touch-action: none; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); --tk-b: clamp(56px, 19vh, 84px); }
 .tk-steerpad { left: calc(env(safe-area-inset-left, 0px) + 14px); }
 .tk-drivepad { right: calc(env(safe-area-inset-right, 0px) + 14px); flex-direction: column; }
@@ -51,14 +51,8 @@
 #ui .tk-pad button.in { transform: scale(.92); background: #e9b44ce0; border-color: #fff; color: #10181f; }
 #ui .tk-pad button[data-k="down"].in { background: #d8453ce0; color: #fff; }
 /* keep the game's own round buttons and speed dial clear of the arrows */
-#ui.istouch:not(.phone).tk-arrows #touch .hrn { right: calc(env(safe-area-inset-right, 0px) + 120px); bottom: 18px; }
 
 /* phone layout: round buttons in a 2 x 2 block beside the arrows; passenger chip under the mirror */
-#ui.phone.tk-arrows #touch :is(.hrn, .lgt, .tun, .hnd) { --tk-r: calc(env(safe-area-inset-right, 0px) + clamp(56px, 19vh, 84px) + 26px); top: auto !important; }
-#ui.phone.tk-arrows #touch .hrn { right: var(--tk-r) !important; bottom: 12px !important; }
-#ui.phone.tk-arrows #touch .hnd { right: calc(var(--tk-r) + 60px) !important; bottom: 12px !important; }
-#ui.phone.tk-arrows #touch .lgt { right: var(--tk-r) !important; bottom: 76px !important; }
-#ui.phone.tk-arrows #touch .tun { right: calc(var(--tk-r) + 60px) !important; bottom: 76px !important; }
 #ui.phone.tk-mirror-on .cousin { translate: 0 calc(var(--tk-below) + 36px); }
 
 /* Four maps in the garage list (Sétif added): keep it clear of the buttons below. */

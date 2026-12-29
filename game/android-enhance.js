@@ -103,6 +103,9 @@
       { id: 'high', ar: 'عالية', fr: 'Haute', tip: 'أوضح (15 صورة في الثانية على التيليفون) · Plus nette (15 images/s sur téléphone)' },
     ] },
   ];
+  SETTINGS.push({ id: 'camdist', ar: 'قرب الكاميرا', fr: 'Zoom caméra', def: '1', options: [
+    ['1', 'بعيدة', 'Loin'], ['0.85', 'متوسطة', 'Moyenne'], ['0.72', 'قريبة', 'Proche'], ['0.6', 'قريبة بزاف', 'Très proche'],
+  ].map(([id, ar, fr]) => ({ id, ar, fr, tip: `${ar} · ${fr}` })) });
   const settings = game.hud.settings;
   for (const def of SETTINGS) {
     let saved = null;
@@ -121,7 +124,7 @@
   const LABEL = { left: 'Gauche', right: 'Droite', up: 'Accélérer', down: 'Freiner / reculer' };
   const pad = document.createElement('div');
   pad.className = 'tk-pad';
-  pad.innerHTML = [['steerpad', ['left', 'right']], ['drivepad', ['up', 'down']]].map(([group, keys]) =>
+  pad.innerHTML = [['steerpad', ['left', 'right']]].map(([group, keys]) =>
     `<div class="tk-${group}">${keys.map((k) => `<button type="button" tabindex="-1" data-k="${k}" aria-label="${LABEL[k]}"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="${ICON[k]}"/></svg></button>`).join('')}</div>`).join('');
   touchLayer.append(pad);
 
@@ -129,15 +132,13 @@
   const held = new Set();
   const apply = () => {
     const now = new Set([...fingers.values()].map((f) => f.key).filter(Boolean));
-    for (const k of ['left', 'right', 'up', 'down']) {
+    for (const k of ['left', 'right']) {
       const on = now.has(k);
       if (on === held.has(k)) continue;
       on ? held.add(k) : held.delete(k);
       pad.querySelector(`[data-k="${k}"]`).classList.toggle('in', on);
       if (on && settings.get('vibrate') === 'on') { try { navigator.vibrate?.(12); } catch { /* not allowed */ } }
-      if (k === 'up') input.touch.gas = +on;
-      else if (k === 'down') input.touch.brake = +on;
-      else input.touch.steer = +held.has('left') - +held.has('right');   // the game counts left as positive
+      input.touch.steer = +held.has('left') - +held.has('right');   // the game counts left as positive
     }
   };
   // the arrow of one cluster under the finger: sliding from ◀ to ▶ works without lifting
@@ -170,6 +171,7 @@
   const release = input.releaseTouch.bind(input);
   input.releaseTouch = () => { fingers.clear(); apply(); release(); };
 
+  settings.watch('camdist', (v) => { window.tkCamK = Number(v) || 1; });
   settings.watch('controls', (mode) => {
     input.releaseTouch();
     ui.classList.toggle('tk-arrows', mode === 'arrows');
