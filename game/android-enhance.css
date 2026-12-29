@@ -62,3 +62,27 @@
   .maps svg { height: 24px; }
   .maps button:not(.on) svg { display: none; }
 }
+
+/* Sétif map: arrival choice. */
+.tk-arrive {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  background: rgba(10, 14, 18, 0.93); padding: 16px;
+}
+.tk-arrive > div {
+  display: flex; flex-direction: column; gap: 10px; width: min(340px, 100%); text-align: center; color: #f3efe6;
+  font-family: Cairo, system-ui, sans-serif;
+}
+.tk-arrive h2 { margin: 0; font-size: 26px; }
+.tk-arrive p { margin: 0 0 4px; opacity: 0.7; font-size: 13px; }
+.tk-arrive button {
+  display: flex; flex-direction: column; border: 0; border-radius: 14px; padding: 10px 14px; cursor: pointer;
+  background: #2a333c; color: #f3efe6; font: inherit; font-size: 17px;
+}
+.tk-arrive button[data-a="back"] { background: #e9b650; color: #191611; }
+.tk-arrive small { font-size: 12px; opacity: 0.75; }
+/* two Sétif directions share one row on short screens */
+@media (min-height: 521px) and (max-height: 900px) {
+  .maps { gap: 4px; }
+  .maps button { padding-top: 3px; padding-bottom: 4px; }
+  .maps button:not(.on) span { display: none; }
+}

@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Builds the Setif map (Park Mall -> El Eulma) from an Overpass `out geom` export.
 
-Usage: python3 -I tools/build_setif.py export.json game
+Usage: python3 -I tools/build_setif.py export.json buildings.json game
+
+buildings.json: corridor export (`out body bb`) of buildings, mosques, fuel and places.
 
 Road geometry: (c) OpenStreetMap contributors (ODbL).
-The export only holds main roads, so buildings and relief are generated, not surveyed.
+Building positions come from the second export (generic game models); the relief profile is measured.
 """
 import collections, heapq, json, math, random, struct, sys
 
-src, game = sys.argv[1], sys.argv[2]
+src, extra, game = sys.argv[1:4]
 data = json.load(open(src, encoding='utf-8'))
 LAT0, LON0 = 36.17, 5.55
 KX, KY = 111320 * math.cos(math.radians(LAT0)), 110950
@@ -119,81 +121,187 @@ def smooth(pts, half):
     return out
 
 
-pts = resample(line, 10)
-pts = resample(smooth(smooth(pts, 8), 5), 10)
-N = (len(pts) - 1) // 10 * 10          # whole hundreds of metres
-LENGTH = N * 10
-heading = [math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]) for i in range(N)]
-bend = [0.0]
-for a, b in zip(heading, heading[1:]):
-    bend.append(((b - a + math.pi) % (2 * math.pi) - math.pi) / 10)   # positive = left turn
-for i in range(8):                     # ease both ends so the loop seam is straight
-    bend[i] *= i / 8
-    bend[-1 - i] *= i / 8
-bend = [round(v * 1e6) for v in bend]
-land = [round(100 * (5 * math.sin(2 * math.pi * 9 * i / N) + 2.5 * math.sin(2 * math.pi * 23 * i / N))) for i in range(N)]
+RELIEF = [1088, 1076, 1060, 1034, 1057, 1043, 1038, 1052, 1079, 1073, 1068, 1076, 1068, 1069, 1068, 1058, 1070, 1073, 1072, 1069, 1071, 1061, 1059, 1056, 1048, 1038, 1019, 990, 982, 969, 957, 950, 946, 944, 948, 955, 966, 970, 963, 960]
 
 
-def along(lat, lon):
-    p = xy(lat, lon)
-    return min(range(N), key=lambda i: math.dist(pts[i], p)) * 10
+def build(back):
+    """One direction of travel: back=False Setif -> El Eulma, True the return."""
+    pts = resample(line[::-1] if back else line, 10)
+    pts = resample(smooth(smooth(pts, 8), 5), 10)
+    N = (len(pts) - 1) // 10 * 10          # whole hundreds of metres
+    LENGTH = N * 10
+    heading = [math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]) for i in range(N)]
+    bend = [0.0]
+    for a, b in zip(heading, heading[1:]):
+        bend.append(((b - a + math.pi) % (2 * math.pi) - math.pi) / 10)   # positive = left turn
+    for i in range(8):                     # ease both ends so the loop seam is straight
+        bend[i] *= i / 8
+        bend[-1 - i] *= i / 8
+    bend = [round(v * 1e6) for v in bend]
+    # Measured altitude (metres, 40 samples Setif -> El Eulma). The road is a loop for the game, so the
+    # overall fall between the two towns is removed, otherwise there is a cliff where it wraps.
+    profile = RELIEF[::-1] if back else RELIEF
+    land = []
+    for i in range(N):
+        u = i / N
+        x = u * (len(profile) - 1)
+        k = min(len(profile) - 2, int(x))
+        height = profile[k] + (profile[k + 1] - profile[k]) * (x - k)
+        land.append(round(100 * (height - profile[0] - u * (profile[-1] - profile[0]))))
 
 
-# ---------- places, zones, scenery ----------
-place_names = [
-    (0, 'سطيف · البارك مول', 'Sétif, Park Mall'),
-    (500, 'شارع جيش التحرير', "Avenue de l'ALN"),
-    (2200, 'التجنب الجنوبي', 'Évitement Sud'),
-    (6700, 'طريق سطيف - العلمة', 'Voie rapide Sétif - El Eulma'),
-    (along(36.162, 5.487), 'عين رمان', 'Aïn Roumane'),
-    (along(36.170, 5.550), 'أولاد صابر', 'Ouled Saber'),
-    (LENGTH - 2600, 'مدخل العلمة', 'El Eulma, entrée'),
-    (LENGTH - 1100, 'العلمة · وسط المدينة', 'El Eulma, centre'),
-]
-places = []
-for s, ar, fr in sorted(place_names):
-    if not places or s - places[-1]['s'] >= 400:
-        places.append({'s': s, 'ar': ar, 'fr': fr})
-
-CITY_END, EULMA = 6400, LENGTH - 2800
-zones = [{'to': 2200, 'zone': 'suburb'}, {'to': CITY_END, 'zone': 'inland'}, {'to': 12000, 'zone': 'fields'},
-         {'to': 13000, 'zone': 'inland'}, {'to': 19000, 'zone': 'fields'}, {'to': 20000, 'zone': 'inland'},
-         {'to': EULMA, 'zone': 'fields'}, {'to': LENGTH, 'zone': 'suburb'}]
-stations = [4200, 10800, 17300, 23500]
-overpasses = [3400, 6600, 12400, LENGTH - 1900]
-footbridges = [1500, LENGTH - 1300]
-
-rng = random.Random(19)
-buildings, letters = [], {-1: ['F'] * (N // 10), 1: ['F'] * (N // 10)}
+    def along(lat, lon):
+        p = xy(lat, lon)
+        return min(range(N), key=lambda i: math.dist(pts[i], p)) * 10
 
 
-def blocked(s, side):
-    return side > 0 and any(st - 120 < s < st + 200 for st in stations)
+    # ---------- places, zones, scenery ----------
+    def project(lat, lon):
+        """Real position -> (metres along the route, metres to the right of it)."""
+        p = xy(lat, lon)
+        i = min(range(N), key=lambda i: math.dist(pts[i], p))
+        h = heading[i]
+        dx, dy = p[0] - pts[i][0], p[1] - pts[i][1]
+        return i * 10 + dx * math.cos(h) + dy * math.sin(h), dx * math.sin(h) - dy * math.cos(h), h
 
 
-def district(a, b, density, types, letter):
-    for side in (-1, 1):
-        for h in range(a // 100, b // 100):
-            letters[side][h] = letter
-        s = a + rng.uniform(5, 25)
-        while s < b - 30:
-            length = rng.uniform(12, 30)
-            if rng.random() < density and not blocked(s, side):
-                height, kind = rng.choice(types)
-                depth = rng.uniform(10, 22)
-                offset = (32 if side > 0 else 30) + rng.choice((0, 0, 12, 35, 70)) + depth / 2
-                buildings.append([round(s, 1), side, round(offset, 1), round(length, 1), round(depth, 1), height, kind])
-            s += length + rng.uniform(4, 14)
+    def at(s):
+        return round(LENGTH - s) if back else s
 
 
-HOUSE, BLOCK, SHED = (9.3, 0), (15.5, 1), (8.5, 3)
-district(0, 2200, 0.85, [BLOCK, BLOCK, HOUSE], 'R')
-district(2200, CITY_END, 0.55, [HOUSE, HOUSE, BLOCK], 'R')
-district(12100, 13000, 0.4, [HOUSE], 'R')
-district(19000, 20000, 0.4, [HOUSE], 'R')
-district(EULMA - 1800, EULMA, 0.4, [SHED, SHED, HOUSE], 'I')
-district(EULMA, LENGTH // 100 * 100, 0.85, [HOUSE, BLOCK, SHED], 'R')
-buildings.sort()
+    # (s, Arabic, French) seen from Setif; mirrored for the way back
+    place_names = [
+        (0, 'سطيف · البارك مول', 'Sétif, Park Mall'),
+        (150, 'البريد المركزي', 'Grande poste de Sétif'),
+        (600, 'مسجد ابن باديس', 'Mosquée Ben Badis'),
+        (900, 'مسجد عمر بن الخطاب', 'Mosquée Omar Ibn El Khattab'),
+        (1380, 'محكمة سطيف', 'Tribunal de Sétif'),
+        (2200, 'التجنب الجنوبي', 'Évitement Sud'),
+        (6400, 'نفطال', 'Naftal'),
+        (7700, 'مسجد إبراهيم الخليل', 'Mosquée Ibrahim El Khalil'),
+        (10900, 'حي 204 مسكن', 'Cité 204 logements'),
+        (11500, 'عين الرمان', 'Aïn Roumane'),
+        (27300, 'مسجد النور', 'El Eulma, Mosquée En-Nour'),
+        (28200, 'مسجد أسامة', 'El Eulma, Mosquée Oussama'),
+        (28700, 'العلمة · وسط المدينة', 'El Eulma, centre'),
+        (28900, 'مسجد الرحمة', 'El Eulma, Mosquée Errahma'),
+    ]
+    places = sorted(({'s': min(LENGTH - 100, max(0, at(s))), 'ar': ar, 'fr': fr} for s, ar, fr in place_names),
+                    key=lambda p: p['s'])
+    places[0]['s'] = 0
+
+    CITY_END, EULMA = 6400, LENGTH - 2800
+    zones = [{'to': 2200, 'zone': 'suburb'}, {'to': CITY_END, 'zone': 'inland'}, {'to': 10500, 'zone': 'fields'},
+             {'to': 12000, 'zone': 'inland'}, {'to': EULMA, 'zone': 'fields'}, {'to': LENGTH, 'zone': 'suburb'}]
+    if back:
+        ends = [0] + [z['to'] for z in zones]
+        zones = [{'to': LENGTH - ends[i], 'zone': zones[i]['zone']} for i in reversed(range(len(zones)))]
+        zones[-1]['to'] = LENGTH
+    stations = [700, 6420, 17300, 27200]     # 17300 is added so the tank lasts; the others are real
+    overpasses = [3400, 6700, 12400, 26700]
+    footbridges = [1900, 27900]
+    if back:
+        stations, overpasses, footbridges = (sorted(at(s) for s in v) for v in (stations, overpasses, footbridges))
+
+    # mosques: real positions, pulled within sight of the road
+    mosques = []
+    for s, off in ((614, 200), (1578, -100), (7725, 54), (11539, -168), (27561, -55), (28290, 198), (29175, 76)):
+        if back:
+            s, off = at(s), -off
+        if 60 < s < LENGTH - 60:
+            mosques.append([s, int(-math.copysign(min(max(abs(off), 45), 120), off))])
+
+    # ---------- real buildings ----------
+    export = json.load(open(extra, encoding='utf-8'))['elements']
+    footprints = []
+    for e in export:
+        tags, bb = e.get('tags', {}), e.get('bounds')
+        if 'building' not in tags or not bb:
+            continue
+        lat, lon = (bb['minlat'] + bb['maxlat']) / 2, (bb['minlon'] + bb['maxlon']) / 2
+        w, d = (bb['maxlon'] - bb['minlon']) * KX, (bb['maxlat'] - bb['minlat']) * KY
+        footprints.append((lat, lon, w, d, tags))
+
+    rng = random.Random(19)
+    candidates = []
+    for lat, lon, w, d, tags in footprints:
+        s, off, h = project(lat, lon)
+        if tags.get('shop') == 'mall' or 'Park Mall' in tags.get('name', ''):
+            continue                          # built by hand below
+        length = abs(w * math.cos(h)) + abs(d * math.sin(h))
+        depth = abs(w * math.sin(h)) + abs(d * math.cos(h))
+        length, depth = min(60, max(7, length * 0.9)), min(34, max(7, depth * 0.9))
+        try:
+            levels = float(tags.get('building:levels', ''))
+        except ValueError:
+            levels = 0
+        height = levels * 3.1 + 1 if levels else rng.choice((7.5, 9.3, 9.3))
+        if tags.get('building') in ('industrial', 'retail', 'warehouse') or length * depth > 1100:
+            kind = 3
+        elif levels >= 8:
+            kind = 4
+        elif levels >= 5 or tags.get('building') == 'apartments':
+            kind = 1
+        elif levels >= 3 and s < 2200:
+            kind = 6
+        else:
+            kind = 0
+        if 20 < s < LENGTH - 30:
+            candidates.append((abs(off), s - length / 2, off, length, depth, round(height, 1), kind))
+
+    # Park Mall: left of the start line, on the right when arriving on the way back
+    mall_side = -1 if back else 1
+    mall = [(30, 34, 34, 30, 12, 5), (68, 34, 34, 30, 12, 5), (106, 34, 34, 30, 12, 5), (144, 36, 26, 22, 34, 4)]
+    buildings = [[LENGTH - s - w if back else s, mall_side, near, w, d, h, kind] for s, near, w, d, h, kind in mall]
+    taken = {-1: [], 1: []}
+    taken[mall_side] = [(LENGTH - 172, LENGTH - 30, 34, 64) if back else (30, 172, 34, 64)]
+    for dist_, s, off, length, depth, height, kind in sorted(candidates):
+        side = -1 if off > 0 else 1           # game lateral: negative is the driver's right
+        lo = 19 if side < 0 else 30           # clear of our shoulder / the opposite carriageway
+        near = max(lo, dist_ - depth / 2)
+        while True:
+            hit = [r for r in taken[side] if r[0] < s + length and r[1] > s and r[2] < near + depth and r[3] > near]
+            if not hit:
+                break
+            near = max(r[3] for r in hit) + 1.5
+        if near > 130:
+            continue
+        taken[side].append((s, s + length, near, near + depth))
+        buildings.append([round(s, 1), side, round(near, 1), round(length, 1), round(depth, 1), height, kind])
+    buildings.sort()
+
+    letters = {-1: ['F'] * (N // 10), 1: ['F'] * (N // 10)}
+    count = collections.Counter((b[1], int(b[0] // 100)) for b in buildings)
+    for (side, h), n in count.items():
+        if n >= 2 and 0 <= h < N // 10:
+            letters[side][h] = 'R'
+
+    entry = {
+        'id': 'eulma' if back else 'setif', 'city': 'setif',
+        'ar': 'العلمة · طريق سطيف' if back else 'سطيف · طريق العلمة',
+        'fr': 'El Eulma · Route de Sétif' if back else 'Sétif · Route d’El Eulma',
+        'blurb': f'D’El Eulma au Park Mall : {round(LENGTH / 1000)} km, le retour.' if back else f'Du Park Mall à El Eulma : {round(LENGTH / 1000)} km sur les Hauts Plateaux.',
+        'start': 60, 'limit': 100, 'zones': zones, 'footbridges': footbridges, 'bridges': [],
+        'mosque': None, 'sea': False, 'cliffs': False, 'sablettes': False, 'humps': [], 'works': [[at(15440), at(15200)] if back else [15200, 15440]],
+        'wide': [], 'tunnels': [], 'overpasses': overpasses,
+        'mosques': mosques, 'stadiums': [], 'buildings': buildings,
+        'left': ''.join(letters[-1]), 'right': ''.join(letters[1]), 'stations': stations,
+        'marks': [['billboard0', 2700, -14.6], ['billboard2', 8200, -22], ['billboard1', 14300, -22],
+                  ['billboard4', 18200, 32], ['billboard3', 22400, -22]],
+        'tram': [], 'places': places,
+    }
+    if back:
+        entry['marks'] = [[n, at(s), o] for n, s, o in entry['marks']]
+    gantries = ([[180, 106], [2300, 107], [17500, 108], [at(11300), 109], [at(2300), 110], [LENGTH - 700, 111]] if back else
+                [[180, 103], [2300, 100], [6000, 101], [10900, 104], [15000, 102], [27000, 105]])
+    return dict(entry=entry, bend=bend, land=land, gantries=gantries, length=LENGTH,
+                limits=[[0, 80], [LENGTH - EULMA if back else 6600, 100], [LENGTH - 6600 if back else LENGTH - 2800, 80]],
+                pts=pts, n=N, footprints=footprints)
+
+
+def js(v):
+    return json.dumps(v, ensure_ascii=False, separators=(',', ':'))
+
 
 boards = [
     [{'ar': 'العلمة\nقسنطينة', 'fr': 'EL EULMA\nCONSTANTINE', 'arrow': 'up', 'color': 'blue'},
@@ -205,56 +313,56 @@ boards = [
     [{'ar': 'العلمة', 'fr': 'EL EULMA', 'arrow': 'down', 'color': 'blue'},
      {'ar': 'قسنطينة', 'fr': 'CONSTANTINE', 'arrow': 'down', 'color': 'blue'},
      {'ar': 'جيجل', 'fr': 'JIJEL', 'arrow': 'right'}],
+    [{'ar': 'البارك مول', 'fr': 'PARK MALL', 'arrow': 'down', 'color': 'blue'},
+     {'ar': 'العلمة', 'fr': 'EL EULMA', 'arrow': 'up', 'color': 'blue'}],
+    [{'ar': 'عين الرمان', 'fr': 'AIN ROUMANE', 'arrow': 'right'},
+     {'ar': 'العلمة', 'fr': 'EL EULMA', 'arrow': 'down', 'color': 'blue'}],
+    [{'ar': 'العلمة\nوسط المدينة', 'fr': 'EL EULMA CENTRE', 'arrow': 'down', 'color': 'blue'},
+     {'ar': 'قسنطينة', 'fr': 'CONSTANTINE', 'arrow': 'up', 'color': 'blue'}],
+    # way back
+    [{'ar': 'سطيف', 'fr': 'SETIF', 'arrow': 'up', 'color': 'blue'},
+     {'ar': 'الجزائر العاصمة', 'fr': 'ALGER', 'arrow': 'up', 'color': 'blue'}],
+    [{'ar': 'سطيف', 'fr': 'SETIF', 'arrow': 'down', 'color': 'blue'},
+     {'ar': 'بجاية', 'fr': 'BEJAIA', 'arrow': 'down', 'color': 'blue'}],
+    [{'ar': 'سطيف', 'fr': 'SETIF', 'arrow': 'down', 'color': 'blue'},
+     {'ar': 'الجزائر العاصمة', 'fr': 'ALGER', 'arrow': 'down', 'color': 'blue'}],
+    [{'ar': 'عين الرمان', 'fr': 'AIN ROUMANE', 'arrow': 'right'},
+     {'ar': 'سطيف', 'fr': 'SETIF', 'arrow': 'down', 'color': 'blue'}],
+    [{'ar': 'سطيف\nوسط المدينة', 'fr': 'SETIF CENTRE', 'arrow': 'right'},
+     {'ar': 'البارك مول', 'fr': 'PARK MALL', 'arrow': 'down', 'color': 'blue'}],
+    [{'ar': 'البارك مول', 'fr': 'PARK MALL', 'arrow': 'right'}],
 ]
 
-entry = {
-    'id': 'setif', 'city': 'setif', 'ar': 'سطيف · طريق العلمة', 'fr': 'Sétif · Route d’El Eulma',
-    'blurb': f'Du Park Mall à El Eulma : {round(LENGTH / 1000)} km sur les Hauts Plateaux.',
-    'start': 300, 'limit': 100, 'zones': zones, 'footbridges': footbridges, 'bridges': [],
-    'mosque': None, 'sea': False, 'cliffs': False, 'sablettes': False, 'humps': [], 'works': [[15200, 15440]],
-    'wide': [], 'tunnels': [], 'overpasses': overpasses,
-    'mosques': [[900, -240], [LENGTH - 700, 260]], 'stadiums': [], 'buildings': buildings,
-    'left': ''.join(letters[-1]), 'right': ''.join(letters[1]), 'stations': stations,
-    'marks': [['billboard0', 2700, -14.6], ['billboard2', 8200, -22], ['billboard1', 14300, -22],
-              ['billboard4', 18200, 32], ['billboard3', 22400, -22]],
-    'tram': [], 'places': places,
-}
-
-
-def js(v):
-    return json.dumps(v, ensure_ascii=False, separators=(',', ':'))
-
-
+there, home = build(False), build(True)
+maps = []
+for d in (there, home):
+    n = d['length']
+    maps.append(f"""    (() => {{
+      var d = {js(d['entry'])};
+      var bend = {js(d['bend'])}, land = {js(d['land'])};
+      d.route = {{ bend: f9(bend.map((v) => v / 1e6), 800), land: land.map((v) => v / 100), hump: land.map(() => 0) }};
+      var zone = (s) => d.zones.find((z) => s < z.to).zone;
+      d.signs = T7({{
+        from: 140, to: {n - 250}, limits: {js(d['limits'])}, boards: {js(d['gantries'])}, zone: zone,
+        over: d.overpasses.concat(d.footbridges), stations: d.stations, tunnels: [],
+      }});
+      return d;
+    }})(),
+""")
 with open(f'{game}/maps/setif-map.js', 'w', encoding='utf-8') as f:
     f.write(f"""// Generated by tools/build_setif.py - do not edit by hand.
-// Road geometry (c) OpenStreetMap contributors (ODbL). Buildings are generated.
+// Road geometry and building positions (c) OpenStreetMap contributors (ODbL).
 window.TEKHYAT_SETIF = {{
   boards: {js(boards)},
-  map({{ T7, f9 }}) {{
-    var d = {js(entry)};
-    var route = {{ bend: {js(bend)}, land: {js(land)} }};
-    d.route = {{
-      bend: f9(route.bend.map((v) => v / 1e6), 800),
-      land: route.land.map((v) => v / 100),
-      hump: route.land.map(() => 0),
-    }};
-    var zone = (s) => d.zones.find((z) => s < z.to).zone;
-    d.signs = T7({{
-      from: 140,
-      to: {LENGTH - 250},
-      limits: [[0, 80], [6600, 100], [{LENGTH - 2800}, 80]],
-      boards: [[0, 100], [6000, 101], [15000, 102]],
-      zone: zone,
-      over: d.overpasses.concat(d.footbridges),
-      stations: d.stations,
-      tunnels: [],
-    }});
-    return d;
+  maps({{ T7, f9 }}) {{
+    return [
+{''.join(maps)}    ];
   }},
 }};
 """)
 
 # ---------- city overview (M key / map button) ----------
+pts, N, footprints = there['pts'], there['n'], there['footprints']
 xs, ys = [p[0] for p in pts[:N]], [p[1] for p in pts[:N]]
 cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
 hw, hh = (max(xs) - min(xs)) / 2 + 2000, max((max(ys) - min(ys)) / 2 + 2000, 7000)
@@ -277,23 +385,9 @@ for j in range(ny):
         heights.append(round(40 + 22 * math.sin(x / 2900) * math.cos(y / 2300) + 12 * math.sin((x + y) / 1100)))
 
 blocks = []
-for s, side, off, length, depth, height, _ in buildings:
-    i = min(N - 1, int(s / 10))
-    h = heading[i]
-    p = (pts[i][0] + math.sin(h) * off * side, pts[i][1] - math.cos(h) * off * side)
-    x, y = rel(p)
-    blocks.append(struct.pack('<hhBBBB', x, y, round(length), round(depth), round(height), round((h % math.pi) / math.pi * 255)))
-# town blocks away from the road so both cities read as cities from above
-for lat, lon, radius, count in ((36.1900, 5.4130, 2200, 2600), (36.1530, 5.6900, 1600, 1500)):
-    c = xy(lat, lon)
-    for _ in range(count):
-        r, a = radius * rng.random() ** 0.6, rng.uniform(0, 2 * math.pi)
-        p = (c[0] + r * math.cos(a), c[1] + r * math.sin(a))
-        if min(math.dist(p, q) for q in pts[0:N:8]) < 70:
-            continue
-        x, y = rel(p)
-        if abs(x) < hw - 60 and abs(y) < hh - 60:
-            blocks.append(struct.pack('<hhBBBB', x, y, rng.randint(14, 34), rng.randint(12, 26), rng.randint(6, 18), rng.randint(0, 255)))
+for lat, lon, w, d, tags in footprints:
+    x, y = rel(xy(lat, lon))
+    blocks.append(struct.pack('<hhBBBB', x, y, min(255, max(6, round(w))), min(255, max(6, round(d))), 8, 0))
 
 roads = []
 for kind, way in ways:
@@ -306,12 +400,12 @@ city = {
     'coast': [[box[0] - 3000, box[3] + 3000, box[2] + 3000, box[3] + 3000]],
     'areas': [], 'river': [], 'runway': [], 'roads': roads,
     'places': [rel(xy(36.1900, 5.4130)) + ['city', 'سطيف', 'Sétif'], rel(xy(36.1530, 5.6900)) + ['city', 'العلمة', 'El Eulma']],
-    'routes': {'setif': flat(pts[:N + 1:2])}, 'step': 20, 'marks': {},
+    'routes': {'setif': flat(pts[:N + 1:2]), 'eulma': flat(home['pts'][:home['n'] + 1:2])}, 'step': 20, 'marks': {},
 }
 with open(f'{game}/map/setif.json', 'w', encoding='utf-8') as f:
     f.write(js(city))
 with open(f'{game}/map/setif.bin', 'wb') as f:
     # two int16 grids come before the buildings (the game reads the first one)
     f.write(struct.pack(f'<{nx * ny}h', *heights) + bytes(2 * nx * ny) + b''.join(blocks))
-print('length', LENGTH, 'buildings', len(buildings), 'city blocks', len(blocks), 'roads', len(roads))
-print([(p['s'], p['fr']) for p in places])
+for d in (there, home):
+    print(d['entry']['id'], 'length', d['length'], 'buildings', len(d['entry']['buildings']))
