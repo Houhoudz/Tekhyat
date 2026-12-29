@@ -2,6 +2,8 @@
 // Every phone broadcasts where its car is a dozen times a second (the Android side is in
 // android-app/MainActivity.java, window.TkLan); the others draw it on their own road.
 // Each player keeps their own traffic, and the friends' cars are not solid: you pass through them.
+// Race: one player launches it, the others accept, everybody is put on the same start line, and the
+// times to the finish are compared.
 (() => {
   'use strict';
   const tk = window.__tekhyat;
@@ -15,6 +17,10 @@
   const write = (key, value) => { try { localStorage.setItem(key, value); } catch { /* storage blocked */ } };
   const clean = (name) => String(name ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 14);
   const number = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null);
+
+  const END = { setif: 28700, eulma: 28700 }; // maps with a real destination, metres along the road
+  const WAIT = 15000;                          // from the invitation to the green light
+  let race = null, seenRace = '', invite = null;
 
   let on = false, name = clean(read('tekhyat.lanname', '')) || `لاعب ${1 + Math.floor(Math.random() * 99)}`;
   const link = () => window.TkLan;
@@ -41,6 +47,11 @@
       peer = { slot, x, spin: 0 };
       peers.set(p.id, peer);
     }
+    const r = p.r;
+    peer.race = r && typeof r.i === 'string' && r.i.length <= 12 ? {
+      id: r.i, host: !!r.h, map: String(r.m), dist: r.d === 'end' ? 'end' : number(r.d, 500, 1e5),
+      wait: number(r.w, -1e8, WAIT), time: number(r.f, 0, 1e5),
+    } : null;
     Object.assign(peer, { name: clean(p.n) || '؟', map: String(p.m), car: String(p.c), s, tx: x, v, yaw, brake: !!p.b, at: now });
   }
 
@@ -80,6 +91,156 @@
     }
     toggle.onclick = () => { toggle.blur(); set(!on); };
     open.onclick = () => { open.blur(); box.classList.toggle('hide'); refresh(); };
+
+    // ---- race
+    const element = (tag, className, parent = document.body) => {
+      const el = document.createElement(tag);
+      el.className = className;
+      parent.append(el);
+      return el;
+    };
+    const button = (parent, text, action) => {
+      const b = element('button', '', parent);
+      b.textContent = text;
+      b.onclick = () => { b.blur(); action(); };
+      return b;
+    };
+    const starter = element('div', 'tk-race-new', box);
+    const count = element('div', 'tk-count hide'), bar2 = element('div', 'tk-race-bar hide');
+    const card = element('div', 'tk-race-card hide');
+    const heading = element('b', '', starter);
+    heading.textContent = '🏁 سباق';
+    const choices = element('div', '', starter);
+    // isolated left-to-right, so numbers and Latin names keep their order inside the Arabic line
+    const ltr = (text) => `\u2066${text}\u2069`;
+    const clock = (t) => ltr(`${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`);
+
+    function starters() {
+      const list = [[3000, '3 km'], [10000, '10 km']];
+      if (END[game.mapId]) list.push(['end', game.mapId === 'setif' ? 'حتا للعلمة' : 'حتا لسطيف']);
+      const key = `${on} ${game.mapId} ${!!race}`;
+      if (choices.dataset.key === key) return;
+      choices.dataset.key = key;
+      starter.classList.toggle('hide', !on);
+      choices.replaceChildren();
+      if (race) button(choices, 'اخرج من السباق', leave);
+      else for (const [dist, text] of list) button(choices, text, () => start(dist));
+    }
+
+    function begin(data) {
+      race = { ...data, goAt: performance.now() + data.wait, placed: false, started: 0, time: 0, tried: 0, results: new Map(), goOn: window.tkGoOn };
+      seenRace = race.id;
+      window.tkRacing = true;
+      window.tkGoOn = true; // a crash slows you down, it does not end the race
+      box.classList.add('hide');
+      card.classList.add('hide');
+      invite = null;
+      if (game.state !== 'showroom') game.garage(); // banks the current run; everybody starts fresh
+    }
+    function start(dist) {
+      if (!on) return;
+      begin({ id: Math.random().toString(36).slice(2, 10), host: true, map: game.mapId, dist, wait: WAIT });
+    }
+    function leave() {
+      if (!race) return;
+      window.tkGoOn = race.goOn;
+      window.tkRacing = window.tkGrid = false;
+      race = null;
+      for (const el of [count, bar2, card]) el.classList.add('hide');
+    }
+
+    /** somebody launched a race: ask before pulling the player out of what they are doing */
+    function offer(peer) {
+      const r = peer.race;
+      invite = { ...r, at: performance.now(), from: peer.name };
+      card.replaceChildren();
+      const title = element('h3', '', card);
+      title.textContent = `🏁 ${peer.name} دار سباق`;
+      const sub = element('p', '', card);
+      button(card, 'ندخل', () => begin({ ...invite, host: false, wait: invite.wait - (performance.now() - invite.at) }));
+      button(card, 'لا', () => { invite = null; card.classList.add('hide'); });
+      invite.sub = sub;
+      card.classList.remove('hide');
+    }
+
+    function results() {
+      const rank = [{ name, time: race.time }, ...race.results.values()]
+        .sort((a, b) => (a.time || 1e9) - (b.time || 1e9));
+      const key = JSON.stringify(rank.map((r) => [r.name, r.time]));
+      if (card.dataset.key === key) return;
+      card.dataset.key = key;
+      card.replaceChildren();
+      element('h3', '', card).textContent = '🏁 الترتيب';
+      rank.forEach((r, i) => {
+        element('p', '', card).textContent = `${ltr(`${i + 1}.`)} ${ltr(r.name)} — ${r.time ? clock(r.time) : 'مازال يسوق'}`;
+      });
+      button(card, 'سكّر', leave);
+    }
+
+    function racing(now) {
+      if (invite) {
+        const left = (invite.wait - (now - invite.at)) / 1000;
+        if (left <= 0) { invite = null; card.classList.add('hide'); }
+        else label(invite.sub, `${invite.dist === 'end' ? 'حتا للنهاية' : `${invite.dist / 1000} km`} · يبدا بعد ${Math.ceil(left)} ثانية`);
+      }
+      if (!race) return;
+      const phys = game.phys, left = (race.goAt - now) / 1000;
+      // get to the start line: the right map, then behind the wheel
+      if (!race.placed) {
+        if (game.state === 'driving') race.placed = true;
+        else if (now - race.tried > 1200) {
+          race.tried = now;
+          if (game.state === 'showroom') {
+            if (game.mapId !== race.map) game.chooseMap(race.map);
+            else game.drive();
+          } else if (game.state === 'paused') game.resume();
+        }
+      } else if (game.state === 'showroom') { leave(); return; } // gave up and went back to the garage
+
+      if (!race.started) {
+        label(count, left > 0 ? String(Math.ceil(left)) : 'انطلق!');
+        count.classList.remove('hide');
+        if (race.placed && game.state === 'driving') {
+          if (race.lane === undefined) {
+            race.lane = phys.x;
+            race.line = game.startS;
+            const cars = game.sim.cars; // clear the road around the grid
+            for (let i = cars.length - 1; i >= 0; i--) if (cars[i].crew === undefined && Math.abs(cars[i].s - race.line) < 90) cars.splice(i, 1);
+          }
+          if (left > 0) {
+            // three cars to a row, ordered the same way on every phone
+            const ids = [me, ...[...peers].filter(([, p]) => p.race?.id === race.id).map(([id]) => id)].sort();
+            const slot = ids.indexOf(me);
+            phys.s = race.line - Math.floor(slot / 3) * 10;
+            phys.x = Math.min(7.3, Math.max(0.4, race.lane + [0, 3.5, -3.5][slot % 3]));
+            phys.u = phys.vy = phys.r = phys.psi = 0;
+            phys.gear = 1;
+            window.tkGrid = true;
+          } else {
+            race.started = now;
+            window.tkGrid = false;
+          }
+        }
+        return;
+      }
+      if (now - race.started > 1000) count.classList.add('hide');
+      const goal = race.dist === 'end' ? END[race.map] : race.line + race.dist;
+      if (!race.time) {
+        if (game.state === 'driving' && phys.s >= goal) {
+          race.time = (now - race.started) / 1000;
+          bar2.classList.add('hide');
+          card.dataset.key = '';
+          card.classList.remove('hide');
+        } else {
+          const others = [...peers.values()].filter((p) => p.race?.id === race.id);
+          const finished = [...race.results.values()].filter((r) => r.time).length;
+          const better = finished + others.filter((p) => !p.race.time && p.map === race.map && ahead(phys.s, p.s) > 0).length;
+          label(bar2, `🏁 ${ltr(`${better + 1}/${others.length + 1}`)} · باقي ${ltr(`${(Math.max(0, goal - phys.s) / 1000).toFixed(1)} km`)} · ${clock((now - race.started) / 1000)}`);
+          bar2.classList.remove('hide');
+        }
+      }
+      if (race.time) results();
+    }
 
     // ---- labels over the friends' cars and the list of players
     const tags = new Map();
@@ -128,6 +289,7 @@
           return row;
         }));
       }
+      starters();
       found.forEach(({ p, same, d }, i) => {
         const where = !same ? 'في خريطة أخرى' : `${d >= 0 ? '▲' : '▼'} ${Math.round(Math.abs(d))} m · روح عندو`;
         label(list.children[i], `${p.name} — ${where}`);
@@ -176,10 +338,20 @@
       requestAnimationFrame(frame);
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
-      if (!on) { if (tags.size) drawTags(); return; }
+      if (!on) { if (race) leave(); if (tags.size) drawTags(); return; }
       let incoming = [];
       try { incoming = JSON.parse(link().poll()); } catch { /* nothing to read */ }
       for (const text of incoming) receive(text, now);
+      for (const [id, p] of peers) {
+        const r = p.race;
+        if (!r) continue;
+        if (race && r.id === race.id) race.results.set(id, { name: p.name, time: r.time });
+        // the host's countdown is the reference: follow it until the green light
+        if (r.host && race && !race.host && !race.started && r.id === race.id && r.wait > 0) race.goAt = p.at + r.wait;
+        if (r.host && invite && r.id === invite.id) { invite.wait = r.wait; invite.at = p.at; }
+        else if (!race && r.host && r.wait > 1500 && r.dist && r.id !== seenRace && invite?.id !== r.id) offer(p);
+      }
+      racing(now);
       for (const [id, p] of peers) {
         if (now - p.at > TIMEOUT) { peers.delete(id); continue; }
         // carry on at the last known speed until the next packet, and glide sideways
@@ -190,7 +362,7 @@
       }
       const phys = game.phys, driving = game.state === 'driving' || game.state === 'paused';
       sent += dt;
-      if (sent >= RATE && phys && driving) {
+      if (sent >= RATE && phys && (driving || race)) {
         sent = 0;
         const moving = game.state === 'driving';
         const reversing = phys.tkRev ? -(phys.tkV || 0) : null;
@@ -199,6 +371,7 @@
           g: 'tekhyat1', id: me, n: name, m: game.mapId, c: game.spec?.id ?? 'golf7',
           s: round(phys.s), x: round(phys.x), v: round(moving ? reversing ?? phys.u : 0), a: round(phys.psi),
           b: phys.brake > 0.1 ? 1 : 0,
+          r: race ? { i: race.id, h: race.host ? 1 : 0, m: race.map, d: race.dist, w: Math.round(race.goAt - now), f: race.time } : undefined,
         }));
       }
       drawTags();

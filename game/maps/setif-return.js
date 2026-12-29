@@ -42,7 +42,7 @@
       return;
     }
     if (game.state === 'showroom') { lap = -1; return; }
-    if (game.state !== 'driving' || !OTHER[game.mapId] || game.mode !== 'free') return;
+    if (game.state !== 'driving' || !OTHER[game.mapId] || game.mode !== 'free' || window.tkRacing) return;
     const s = game.phys.s, now = Math.floor(s / LENGTH);
     if (s % LENGTH >= ARRIVE && now !== lap) {
       lap = now;

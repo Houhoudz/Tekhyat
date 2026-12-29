@@ -18,7 +18,7 @@
     };
 
     proto.step = function (input, dt, curve = 0, slope = 0) {
-      const allowed = game.hud.settings.get('reverse') !== 'off';
+      const allowed = game.hud.settings.get('reverse') !== 'off' && !window.tkGrid; // not on a race start line
       const braking = input.brake > 0.5 && input.throttle < 0.1;
       if (!this.tkRev) {
         this.tkHold = allowed && braking && this.u < 0.3 ? (this.tkHold || 0) + dt : 0;
