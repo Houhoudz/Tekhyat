@@ -170,6 +170,12 @@
     settings.values.set(def.id, saved === 'off' ? 'off' : 'on');
     game.hud.sets.row(def);
     reverse(game);
+    // Scraping a barrier while stopped pushes the speed just below zero, which breaks the engine sound.
+    const barriers = game.barriers;
+    game.barriers = function (dt) {
+      barriers.call(this, dt);
+      if (this.phys.u < 0) this.phys.u = 0;
+    };
     camera(game);
     panel(game);
   });

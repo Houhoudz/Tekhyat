@@ -40,6 +40,10 @@ jobs:
         run: |
           sed -i 's|android:name=".MainActivity"|android:name=".MainActivity"\n            android:screenOrientation="sensorLandscape"|' android/app/src/main/AndroidManifest.xml
 
+      - name: Permissions for playing on the local Wi-Fi
+        run: |
+          sed -i 's|</manifest>|    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />\n    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />\n</manifest>|' android/app/src/main/AndroidManifest.xml
+
       - name: Full screen activity
         run: cp android-app/MainActivity.java android/app/src/main/java/com/houhoudz/tekhyat/MainActivity.java
 

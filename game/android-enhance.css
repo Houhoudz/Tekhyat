@@ -94,3 +94,13 @@
 /* camera adjustment panel (drive-extra.js) */
 .tk-cam { position: absolute; top: 64px; right: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; z-index: 30; pointer-events: auto; }
 .tk-cam button { background: #141d24f2; padding: 8px 10px; font-size: 13px; font-weight: 800; white-space: nowrap; touch-action: manipulation; }
+/* playing on the local network (lan.js) */
+.tk-lan { position: absolute; top: 64px; right: 12px; width: 270px; max-height: calc(100% - 80px); overflow: auto; z-index: 31; pointer-events: auto;
+  display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: #0e151bf2; border: 1px solid #f3efe624; text-align: center; }
+.tk-lan label { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.tk-lan input { width: 150px; font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid #f3efe624; background: #00000059; color: #f3efe6; -webkit-user-select: text; user-select: text; }
+.tk-lan p { margin: 0; font-size: 12px; color: #b8bdbd; }
+.tk-lan #tklan-list { display: flex; flex-direction: column; gap: 6px; }
+.tk-lan #tklan-list button { border-width: 2px; font-size: 13px; font-weight: 700; }
+.tk-tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.tk-tags span { position: absolute; left: 0; top: 0; padding: 1px 9px; border-radius: 8px; border: 2px solid; background: #101418cc; color: #fff; font-size: 13px; font-weight: 800; white-space: nowrap; }
