@@ -91,3 +91,6 @@
 .tk-look { position: fixed; inset: 0; pointer-events: none; display: none;
   background: radial-gradient(ellipse 120% 100% at 50% 45%, transparent 55%, rgba(8, 10, 16, 0.42) 100%); }
 .tk-look.on { display: block; }
+/* camera adjustment panel (drive-extra.js) */
+.tk-cam { position: absolute; top: 64px; right: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; z-index: 30; pointer-events: auto; }
+.tk-cam button { background: #141d24f2; padding: 8px 10px; font-size: 13px; font-weight: 800; white-space: nowrap; touch-action: manipulation; }
