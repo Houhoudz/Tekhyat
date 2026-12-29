@@ -179,6 +179,28 @@
     ui.classList.toggle('tk-arrows', mode === 'arrows');
   });
 
+  /* ---------- Continue from the crash screen ---------- */
+  const go = document.createElement('button');
+  go.type = 'button';
+  go.className = 'primary';
+  go.textContent = 'كمّل الطريق · Continuer';
+  ui.querySelector('#crash .row').prepend(go);
+  go.addEventListener('click', () => {
+    if (game.state !== 'crashed' || game.mode === 'duel') return;
+    const p = game.phys;
+    const cars = game.sim.cars;                     // clear the road around us, or we crash again at once
+    for (let i = cars.length - 1; i >= 0; i--) if (cars[i] !== game.player && Math.abs(cars[i].s - p.s) < 40) cars.splice(i, 1);
+    p.u = 8; p.psi = p.r = p.vy = 0; p.x *= 0.85;
+    game.scrape = game.crashYaw = game.crashVx = 0;
+    game.slowmo = 1;
+    game.tkSafe = performance.now() + 3000;
+    game.settled = false;                           // so the rest of the run is saved too
+    game.hud.hideCrash();
+    game.go('driving');
+    game.prev = game.cur = game.snap();
+    game.chase.reset(p);
+  });
+
   /* ---------- 7. Rear-view mirror, top centre ---------- */
   // The game already renders a real 3D mirror (second camera, scissored viewport) but switches it
   // off in the Android app. We turn it on there, and on phones we limit its frame rate: each update
