@@ -113,3 +113,6 @@
 .tk-race-card h3 { margin: 0 0 8px; }
 .tk-race-card p { margin: 4px 0; font-weight: 700; }
 .tk-race-card button { margin: 8px 6px 0; min-width: 90px; font-weight: 800; }
+/* see-through touch controls inside the car (drive-extra.js) */
+body.tk-incar .whl, body.tk-incar .ped { opacity: 0.45; }
+body.tk-incar .hints { display: none; }

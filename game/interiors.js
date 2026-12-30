@@ -30,6 +30,13 @@
     'hatch-ace': T(0x34353a, 0xd8d2c0, 0xa4a8ae, 'plastic', 'round', 'two', 'round', 'classic', [2.0, 1.6, 0.8]),
     'hatch-milano': T(0x5a2f26, 0xf0dcb4, 0xc7b08a, 'wood', 'round', 'three', 'round', 'classic', [2.4, 1.2, 0.3]),
   };
+  // second colour: lower dashboard, door panels and armrests
+  const UPHOLSTERY = {
+    'golf85r': 0x14213d, 'golf75r': 0x1b2540, 'golf7': 0x3a3d43, 'clio4-gtline': 0x7a1118, 'ibiza-fr': 0x6e1420,
+    'peugeot-208-gtline': 0x20262e, 'polo-mk6': 0x3a3f47, 'leon-fr': 0x701016, 'cupra': 0x2b211c, 'audi-rs3': 0x86121a,
+    'audi-a3-8v': 0x5a1a26, 'renault-symbol': 0xa68a66, 'picanto-gtline': 0x5c2410, 'doblo-2025': 0x3b4047,
+    'renault-master': 0x45474d, 'geely-coolray': 0x6a1830, 'mg5': 0x791420, 'hatch-ace': 0x44454a, 'hatch-milano': 0x6b3a2c,
+  };
   const DEFAULT = T(0x2a2c31, 0xc0c6ce, 0x9aa0a8, 'plastic', 'round', 'three', 'rect', 'analog', [1.2, 1.2, 1.6]);
   const DIALS = {
     digital: { face: '#05070c', tick: '#dbe7ff', label: '#8fb4ff' },
@@ -39,7 +46,7 @@
   const css = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
   const themeFor = (id) => {
     const t = TRIMS[id] ?? DEFAULT;
-    return { id, ...t, ...DIALS[t.cluster], needle: css(t.accent === 0xd1d5da ? t.stitch : t.accent) };
+    return { id, ...t, ...DIALS[t.cluster], upholstery: UPHOLSTERY[id] ?? 0x2c2f35, needle: css(t.accent === 0xd1d5da ? t.stitch : t.accent) };
   };
 
   const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -146,13 +153,16 @@
     // hub: a padded centre with a plain ring, no badge
     b.blob('leather', t.leather, [0, -0.004, -0.004], [t.wheel === 'truck' ? 0.15 : 0.118, 0.082, 0.04], 0, 0.55, 18);
     b.tube('metal', t.accent, (u) => [Math.cos(u * TAU) * 0.021, Math.sin(u * TAU) * 0.021 - 0.004, -0.026], 0.0022, 32, 6);
-    // thumb buttons
+    // bright edges under the two arms and a U-shaped frame at the bottom
     if (t.wheel !== 'truck') {
+      const loop = t.spokes === 'three' || t.spokes === 'four'; // the others already have arms down there
       for (const side of [-1, 1]) {
-        b.blob('gloss', 0x0b0d10, [side * 0.09, 0.001, -0.008], [0.046, 0.026, 0.008], 0, 0.3);
-        for (let k = 0; k < 3; k++) {
-          b.blob('metal', k === 1 ? t.accent : 0xcfd3d8, [side * (0.077 + k * 0.013), 0.001, -0.013], [0.008, 0.008, 0.005], 0, 1, 6);
-        }
+        b.tube('metal', 0xd8dde3, (u) => [side * (0.052 + u * (R - 0.07)), -0.026 + u * 0.008, -0.006], 0.0042, 8, 8);
+        b.blob('gloss', 0x07090c, [side * 0.094, 0.001, -0.006], [0.066, 0.042, 0.01], 0, 0.3);
+      }
+      if (loop) {
+        b.tube('metal', 0xd8dde3, (u) => [Math.cos(PI + u * PI) * 0.03, -0.075 + Math.sin(PI + u * PI) * 0.052, -0.004], 0.0055, 32, 8);
+        for (const side of [-1, 1]) b.tube('metal', 0xd8dde3, (u) => [side * 0.03, -0.075 + u * 0.05, -0.004], 0.0055, 6, 8);
       }
     }
     return b;
@@ -186,8 +196,39 @@
       }
       b.tube('metal', t.accent, (u) => [from + u * width, 0.803, 0.384], 0.0035, 8, 6);
     };
-    band(-0.72, -0.14);
-    band(0.14, 0.72);
+    band(-0.72, -0.175);
+    band(0.175, 0.72);
+    // two-tone lower dashboard with a double row of stitching, mostly on the passenger side
+    for (const [from, to] of [[-0.73, -0.18], [0.52, 0.73]]) {
+      b.blob('leather', t.upholstery, [(from + to) / 2, 0.69, 0.392], [to - from, 0.105, 0.03], 0, 0.25, 18);
+      for (let x = from + 0.02; x < to - 0.02; x += 0.016) b.tube('matte', t.stitch, (u) => [x + u * 0.008, 0.726, 0.374], 0.0016, 1, 4);
+    }
+    // centre stack: a raised hood with two wide vents over the screen, framed in chrome
+    b.blob('leather', 0x1b1d22, [0, 0.925, 0.43], [0.36, 0.075, 0.13], 0, 0.4, 18);
+    b.blob('gloss', 0x05070a, [0, 0.72, 0.385], [0.335, 0.4, 0.028], 0, 0.14, 18);
+    for (const side of [-1, 1]) {
+      b.blob('matte', 0x030405, [side * 0.078, 0.921, 0.364], [0.142, 0.046, 0.014], 0, 0.25);
+      for (let k = 0; k < 4; k++) b.blob('metal', 0x6f767e, [side * 0.078, 0.905 + k * 0.0108, 0.357], [0.132, 0.0028, 0.004], 0, 0.5, 6);
+      b.blob('metal', 0xe2e6ea, [side * 0.078, 0.921, 0.352], [0.022, 0.009, 0.008], 0, 0.5, 8);
+      b.tube('metal', 0xd8dde3, (u) => [side * 0.166, 0.52 + u * 0.4, 0.372 - 0.008 * Math.sin(u * PI)], 0.0045, 16, 8);
+    }
+    b.tube('metal', 0xd8dde3, (u) => [-0.166 + u * 0.332, 0.888, 0.362], 0.0035, 8, 8);
+    // engine start button and two knurled knobs
+    b.blob('metal', 0xc9ced4, [0.105, 0.645, 0.368], [0.042, 0.042, 0.016], 0, 1, 16);
+    b.blob('gloss', t.accent, [0.105, 0.645, 0.359], [0.028, 0.028, 0.008], 0, 1, 12);
+    for (const x of [-0.11, -0.05]) {
+      b.blob('metal', 0xaab0b7, [x, 0.645, 0.366], [0.038, 0.038, 0.026], 0, 0.55, 16);
+      b.blob('gloss', 0x0a0c10, [x, 0.645, 0.35], [0.025, 0.025, 0.006], 0, 0.7, 12);
+    }
+    // floor console: chrome rails, gear selector, cup holders, padded armrest
+    for (const side of [-1, 1]) b.tube('metal', 0xd8dde3, (u) => [side * 0.138, 0.486, -0.33 + u * 0.66], 0.006, 12, 8);
+    b.blob('gloss', 0x07090c, [0, 0.481, 0.06], [0.25, 0.018, 0.56], 0, 0.2);
+    b.tube('metal', 0xd8dde3, (u) => [Math.cos(u * TAU) * 0.045, 0.496, 0.12 + Math.sin(u * TAU) * 0.045], 0.006, 32, 8);
+    for (const x of [-0.055, 0.055]) {
+      b.blob('matte', 0x020203, [x, 0.49, -0.1], [0.082, 0.012, 0.082], 0, 1, 14);
+      b.tube('metal', 0x9aa1a9, (u) => [x + Math.cos(u * TAU) * 0.042, 0.496, -0.1 + Math.sin(u * TAU) * 0.042], 0.0035, 32, 6);
+    }
+    b.blob('leather', t.upholstery, [0, 0.52, -0.33], [0.24, 0.07, 0.24], 0, 0.45, 16);
     // air vents
     for (const x of [-0.6, -0.17, 0.17, 0.62]) {
       if (t.vents === 'round') {
@@ -206,35 +247,131 @@
     // screen frame
     b.tube('metal', t.accent, (u) => {
       const a = u * TAU, c = Math.cos(a), s = Math.sin(a);
-      return [Math.sign(c) * Math.abs(c) ** 0.15 * 0.108, 0.745 + Math.sign(s) * Math.abs(s) ** 0.15 * 0.07, 0.352];
+      return [Math.sign(c) * Math.abs(c) ** 0.15 * 0.156, 0.815 + Math.sign(s) * Math.abs(s) ** 0.15 * 0.074, 0.354];
     }, 0.004, 48, 6);
     // door trims: a leather armrest and a thin accent line each side
     for (const side of [-1, 1]) {
-      b.blob('leather', t.leather, [side * 0.728, 0.77, -0.15], [0.05, 0.1, 1.2], 0, 0.45);
-      b.tube('metal', t.accent, (u) => [side * 0.72, 0.85, -0.75 + u * 1.15], 0.004, 8, 6);
+      b.blob('leather', t.upholstery, [side * 0.738, 0.66, -0.15], [0.045, 0.34, 1.34], 0, 0.3, 18);
+      b.blob('leather', t.leather, [side * 0.712, 0.77, -0.15], [0.06, 0.075, 0.95], 0, 0.45);
+      b.tube('metal', 0xd8dde3, (u) => [side * 0.708, 0.855, -0.7 + u * 1.05], 0.0055, 8, 8);
+      b.blob('gloss', 0x07090c, [side * 0.708, 0.81, -0.02], [0.05, 0.02, 0.17], 0, 0.35);
+      for (let k = 0; k < 3; k++) b.blob('metal', 0xbfc5cc, [side * 0.7, 0.824, -0.07 + k * 0.045], [0.022, 0.009, 0.026], 0, 0.3, 6);
+      for (let z = -0.6; z < 0.28; z += 0.022) b.tube('matte', t.stitch, (u) => [side * 0.711, 0.74, z + u * 0.01], 0.0016, 1, 4);
     }
     return b;
   }
 
+  // ---- printed panels: climate controls and the wheel's buttons
+  function printed(cabin, width, height, [w, h], position, paint) {
+    const source = cabin.root.children.find((mesh) => mesh.material?.map === cabin.screenTex);
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    paint(canvas.getContext('2d'), width, height);
+    const texture = new cabin.screenTex.constructor(canvas);
+    texture.colorSpace = cabin.screenTex.colorSpace;
+    texture.anisotropy = 4;
+    const material = source.material.clone();
+    material.map = texture;
+    const geometry = source.geometry.clone().scale(w / 0.2, h / 0.125, 1);
+    const mesh = new source.constructor(geometry, material);
+    mesh.position.set(...position);
+    mesh.rotation.set(0, PI, 0);
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  const key = (g, x, y, w, h) => {
+    const shine = g.createLinearGradient(0, y, 0, y + h);
+    shine.addColorStop(0, '#3a414a'); shine.addColorStop(0.5, '#1a1f26'); shine.addColorStop(1, '#0c0f13');
+    g.fillStyle = shine;
+    g.beginPath(); g.roundRect(x, y, w, h, 9); g.fill();
+  };
+
+  const climate = (t) => (g) => {
+    g.fillStyle = '#05070a'; g.fillRect(0, 0, 1024, 250);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#dff1ff'; g.font = '800 58px Cairo';
+    g.fillText('19.0°', 90, 66); g.fillText('22.0°', 934, 66);
+    g.fillStyle = '#11161c'; g.fillRect(200, 44, 624, 40);
+    g.fillStyle = '#3c4650'; g.fillRect(230, 61, 560, 6);
+    ['▲', 'SYNC', '❄', '▲', '♨', 'AUTO', '▲'].forEach((text, i) => {
+      key(g, 14 + i * 143, 116, 136, 56);
+      g.fillStyle = i === 3 ? '#ff453a' : '#e6edf5'; g.font = '800 30px Cairo';
+      g.fillText(text, 82 + i * 143, 145);
+    });
+    ['▼', '⟳', 'MAX', '◉', 'A/C', 'ECO', '▼'].forEach((text, i) => {
+      key(g, 14 + i * 143, 182, 136, 56);
+      g.fillStyle = '#e6edf5'; g.font = '800 30px Cairo';
+      g.fillText(text, 82 + i * 143, 211);
+      if (i === 4) { g.fillStyle = css(t.accent); g.fillRect(56 + i * 143, 230, 52, 5); }
+    });
+  };
+
+  const pod = (labels) => (g) => {
+    g.fillStyle = '#07090c'; g.fillRect(0, 0, 192, 128);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    labels.forEach((text, i) => {
+      const x = 8 + (i % 2) * 90, y = 6 + Math.floor(i / 2) * 40;
+      key(g, x, y, 86, 36);
+      g.fillStyle = '#d6e6f6'; g.font = '800 22px Cairo';
+      g.fillText(text, x + 43, y + 19);
+    });
+  };
+
+  function panels(cabin, t) {
+    const dash = [printed(cabin, 1024, 250, [0.3, 0.074], [0, 0.707, 0.362], climate(t))];
+    const wheel = t.wheel === 'truck' ? [] : [
+      printed(cabin, 192, 128, [0.058, 0.038], [0.094, 0.001, -0.0125], pod(['＋', '⏮', '－', '⏭', '♪', '☎'])),
+      printed(cabin, 192, 128, [0.058, 0.038], [-0.094, 0.001, -0.0125], pod(['SET', 'RES', '▲', '▼', 'OK', '⏻'])),
+    ];
+    return { dash, wheel };
+  }
+
   function screen(cabin, game, theme) {
     const ctx = cabin.screen;
+    ctx.canvas.width = 512; ctx.canvas.height = 300;
+    cabin.screenTex.dispose(); // new size: upload again
+    cabin.screenTex.anisotropy = 4;
     cabin.drawScreen = (time) => {
-      const back = ctx.createLinearGradient(0, 0, 0, 160);
-      back.addColorStop(0, '#05070b'); back.addColorStop(1, '#152132');
-      ctx.fillStyle = back; ctx.fillRect(0, 0, 256, 160);
-      ctx.fillStyle = theme().needle; ctx.fillRect(0, 0, 256, 4);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#eef4ff'; ctx.font = '800 17px Cairo';
-      ctx.fillText(game.carName ?? '', 128, 33, 240);
-      ctx.fillStyle = '#e9b44c'; ctx.font = '800 24px Cairo';
-      ctx.fillText(cabin.station, 128, 66, 240);
-      ctx.fillStyle = '#9fb0ba'; ctx.font = '700 15px Cairo';
-      ctx.fillText('FM 98.7', 128, 88);
-      ctx.fillStyle = theme().needle;
-      for (let n = 0; n < 22; n++) {
-        const level = 6 + 42 * Math.abs(Math.sin(time * 3.1 + n * 1.7) * Math.sin(time * 1.3 + n * 0.6));
-        ctx.fillRect(18 + n * 10, 148 - level, 7, level);
+      const t = theme(), accent = t.needle, s = game.phys?.s ?? 0;
+      ctx.fillStyle = '#070b12'; ctx.fillRect(0, 0, 512, 300);
+      // left: a little navigation map that scrolls with the car
+      ctx.save();
+      ctx.beginPath(); ctx.rect(8, 44, 300, 206); ctx.clip();
+      ctx.fillStyle = '#1d2a22'; ctx.fillRect(8, 44, 300, 206);
+      ctx.strokeStyle = '#34463a'; ctx.lineWidth = 6;
+      for (let k = -1; k < 6; k++) {
+        const y = 60 + k * 48 + ((s * 0.25) % 48);
+        ctx.beginPath(); ctx.moveTo(8, y + 14); ctx.lineTo(308, y - 14); ctx.stroke();
       }
+      for (const [width, color] of [[28, '#0b0f14'], [18, '#8d98a5'], [6, accent]]) {
+        ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+        for (let y = 250; y >= 40; y -= 10) ctx.lineTo(158 + Math.sin((s * 0.25 + 250 - y) / 90) * 46, y);
+        ctx.stroke();
+      }
+      const at = 158 + Math.sin((s * 0.25 + 50) / 90) * 46;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.moveTo(at, 182); ctx.lineTo(at + 14, 216); ctx.lineTo(at, 206); ctx.lineTo(at - 14, 216); ctx.fill();
+      ctx.restore();
+      // right: the radio
+      ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#e9b44c'; ctx.font = '800 32px Cairo'; ctx.fillText(cabin.station, 410, 92, 188);
+      ctx.fillStyle = '#9fb0ba'; ctx.font = '700 22px Cairo'; ctx.fillText('FM 98.7', 410, 122);
+      ctx.fillStyle = accent;
+      for (let n = 0; n < 14; n++) {
+        const level = 8 + 86 * Math.abs(Math.sin(time * 3.1 + n * 1.7) * Math.sin(time * 1.3 + n * 0.6));
+        ctx.fillRect(322 + n * 13, 238 - level, 9, level);
+      }
+      // bars top and bottom
+      const now = new Date();
+      ctx.fillStyle = '#eef4ff'; ctx.font = '800 26px Cairo';
+      ctx.textAlign = 'left'; ctx.fillText(game.carName ?? '', 14, 31, 380);
+      ctx.textAlign = 'right'; ctx.fillText(`${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`, 498, 31);
+      ctx.fillStyle = accent; ctx.fillRect(0, 40, 512, 3);
+      ['⌂', '♫', '☎', '➤', '⚙'].forEach((icon, i) => {
+        ctx.textAlign = 'center'; ctx.fillStyle = i === 3 ? accent : '#93a1ae'; ctx.font = '700 30px Cairo';
+        ctx.fillText(icon, 52 + i * 102, 286);
+      });
       cabin.screenTex.needsUpdate = true;
     };
   }
@@ -253,10 +390,14 @@
       for (const mesh of parts) {
         mesh.parent?.remove(mesh);
         mesh.geometry.dispose();
+        if (mesh.material.map && mesh.material.map !== cabin.screenTex) mesh.material.map.dispose();
         mesh.material.dispose();
       }
       const t = window.tkTrim;
       const wheel = steeringWheel(t).meshes(template), dash = dashboard(t).meshes(template);
+      const print = panels(cabin, t);
+      wheel.push(...print.wheel);
+      dash.push(...print.dash);
       cabin.wheel.add(...wheel);
       cabin.root.add(...dash);
       parts = [...wheel, ...dash];
@@ -270,7 +411,12 @@
     const dials = cabin.root.children.find((mesh) => mesh.material?.map === cabin.dialTex);
     if (dials) dials.position.y = 0.932;
     const radio = cabin.root.children.find((mesh) => mesh.material?.map === cabin.screenTex);
-    if (radio) radio.position.z = 0.357; // clear of the centre console, which hid its top edge
+    if (radio) {
+      // a wide screen high in the centre, just under the vents
+      radio.position.set(0, 0.815, 0.357);
+      radio.rotation.x = 0;
+      radio.scale.set(1.5, 1.12, 1);
+    }
 
     const update = cabin.update;
     cabin.update = function (show, car, phys, spec, ...rest) {

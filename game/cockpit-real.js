@@ -16,12 +16,15 @@
     float tkIs(vec3 c, vec3 ref){ return 1.0 - step(0.004, distance(c, ref)); }
     uniform float tkHands;
     uniform float tkStock;
+    uniform float tkIn;
   `;
   // sRGB hex of the game's cabin colours, converted to the linear space the shader sees
   const lin = (hex) => `vec3(${[16, 8, 0].map((b) => ((hex >> b) & 255) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).toFixed(5)).join(',')})`;
   const hands = { value: 0 };
   // set to 1 by interiors.js once a car's own wheel replaces the built-in rim
   const stockWheel = window.tkStockWheel = { value: 0 };
+  // 1 while looking through the driver's eyes: his own body must not be in the way (drive-extra.js)
+  const driverView = window.tkDriverView = { value: 0 };
 
   function upgrade(material, wheel) {
     const base = material.onBeforeCompile, key = material.customProgramCacheKey?.bind(material);
@@ -29,12 +32,13 @@
       base?.call(this, shader, renderer);
       shader.uniforms.tkHands = hands;
       shader.uniforms.tkStock = stockWheel;
+      shader.uniforms.tkIn = driverView;
       shader.vertexShader = `varying vec3 vTkP;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTkP = position;');
       shader.fragmentShader = NOISE + shader.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 tkC = vColor.rgb;
           float tkSkin = max(tkIs(tkC, ${lin(0xa9785a)}), tkIs(tkC, ${lin(2568252)}));
-          ${wheel ? 'if ((tkHands < 0.5 && tkSkin > 0.5) || (tkStock > 0.5 && tkSkin < 0.5)) discard;' : ''}
+          ${wheel ? 'if ((tkHands < 0.5 && tkSkin > 0.5) || (tkStock > 0.5 && tkSkin < 0.5)) discard;' : 'if (tkIn > 0.5 && tkSkin > 0.5 && vTkP.x > 0.2) discard;'}
           float tkMetal = tkIs(tkC, ${lin(7172726)});
           float tkCloth = tkIs(tkC, ${lin(9407880)});
           // fine grain in the colour, and darker low down where light does not reach
@@ -95,6 +99,8 @@
         if (major) { g.fillStyle = color('tick', '#e9eef2'); g.font = '700 28px Cairo'; g.fillText(String(v), ...at(cx, a, 132)); }
       }
       g.fillStyle = color('label', '#7f8a93'); g.font = '700 22px Cairo'; g.fillText(label, cx, 180);
+      g.save(); g.shadowColor = color('needle', '#4aa3ff'); g.shadowBlur = 16; g.strokeStyle = color('needle', '#4aa3ff'); g.lineWidth = 4;
+      g.beginPath(); g.arc(cx, 250, 92, angle(0), angle(1)); g.stroke(); g.restore();
     }
     const g = face.getContext('2d');
     let spec = null;
@@ -146,6 +152,9 @@
       }
       ctx.fillStyle = '#eaf2ff';
       ctx.fillText(String(state.gear), 512, 180);
+      const time = new Date();
+      ctx.font = '700 30px Cairo'; ctx.fillText(`${time.getHours()}:${String(time.getMinutes()).padStart(2, '0')}`, 512, 96);
+      ctx.font = '800 62px Cairo';
       const fuel = Math.min(1, Math.max(0, game.phys?.fuel ?? 1));
       ctx.fillStyle = '#1c2228'; ctx.fillRect(452, 262, 120, 16);
       ctx.fillStyle = fuel < 0.15 ? '#ffb020' : '#8fd0ff'; ctx.fillRect(452, 262, 120 * fuel, 16);

@@ -57,7 +57,9 @@
   let adjust = {};
   try { adjust = JSON.parse(localStorage.getItem(STORE)) || {}; } catch { /* keep defaults */ }
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(adjust)); } catch { /* storage blocked */ } };
-  const current = (mode) => ({ h: 0, d: 0, t: 0, ...adjust[mode] });
+  // the cockpit starts pulled back and looking a little down, so the dashboard is in the picture
+  const BASE = { cockpit: { d: -0.06, t: -0.07 } };
+  const current = (mode) => ({ h: 0, d: 0, t: 0, ...BASE[mode], ...adjust[mode] });
   const LIMITS = {
     inside: { h: [0.04, -0.2, 0.36], d: [0.05, -0.2, 0.35], t: [0.035, -0.28, 0.28] },
     outside: { h: [0.25, -0.75, 3], d: [0.6, -2.4, 6], t: [0.035, -0.28, 0.28] },
@@ -170,6 +172,11 @@
     settings.values.set(def.id, saved === 'off' ? 'off' : 'on');
     game.hud.sets.row(def);
     reverse(game);
+    // inside the car the touch controls turn see-through, so they do not hide the dashboard
+    setInterval(() => {
+      document.body.classList.toggle('tk-incar', game.chase.mode === 'cockpit' && game.state === 'driving');
+      if (window.tkDriverView) window.tkDriverView.value = game.chase.mode === 'cockpit' ? 1 : 0;
+    }, 400);
     // Scraping a barrier while stopped pushes the speed just below zero, which breaks the engine sound.
     const barriers = game.barriers;
     game.barriers = function (dt) {
